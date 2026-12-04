@@ -1,26 +1,27 @@
+from openai import OpenAI
 
-from embeddings.embedding_client import (
-    generate_embedding,
-    generate_embeddings
+client = OpenAI(
+    base_url="http://localhost:11434/v1",
+    api_key="ollama"
 )
 
-# Example 1: Single text
-text = "Python is a programming language"
 
-embedding = generate_embedding(text)
+text1 = "Python is a programming language."
 
-print("Embedding dimensions:", len(embedding))
-print("First 10 values:", embedding[:10])
+text2 = "Python is used for software development."
+
+embedding1 = client.embeddings.create(
+    model="nomic-embed-text",
+    input=text1
+).data[0].embedding
+
+embedding2 = client.embeddings.create(
+    model="nomic-embed-text",
+    input=text2
+).data[0].embedding
 
 
-# Example 2: Multiple texts
-texts = [
-    "Python is a programming language",
-    "JavaScript is used for web development",
-    "I love building AI agents"
-]
 
-embeddings = generate_embeddings(texts)
+print(len(embedding1))
+print(len(embedding2))
 
-print("\nNumber of embeddings:", len(embeddings))
-print("Dimensions:", len(embeddings[0]))
