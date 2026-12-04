@@ -1,5 +1,8 @@
 
 from sentence_transformers import SentenceTransformer
+from similarity import cosine_similarity
+
+
 
 MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 
@@ -7,9 +10,9 @@ MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 embedding_model = SentenceTransformer(MODEL_NAME)
 
 # Example 1: Single text
-text1 = "Python is a programming language."
+sentence1 = "Python is a programming language."
 
-text2 = "Python is used for software development."
+sentence2 = "Python is used for software development."
 
 def generate_embedding(text: str):
     return embedding_model.encode(
@@ -17,12 +20,19 @@ def generate_embedding(text: str):
         normalize_embeddings=True
     )
 
-embedding1 = generate_embedding(text1)
+embedding1 = generate_embedding(sentence1)
 
-embedding2 = generate_embedding(text2)
+embedding2 = generate_embedding(sentence2)
 
-print(len(embedding1))
-print(len(embedding2))
+# print(len(embedding1))
+# print(len(embedding2))
+
+score = cosine_similarity(
+    embedding1,
+    embedding2
+)
+
+print(score)
 
 
 
