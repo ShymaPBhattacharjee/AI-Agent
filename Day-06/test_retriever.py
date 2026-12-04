@@ -1,8 +1,6 @@
-from retriever import load_documents
+from retriever import retrieve
 
-documents = load_documents()
+filename, content = retrieve("Machine learning")
 
-for name, text in documents.items():
-    print(name)
-    print(text)
-    print("-" * 40)
+print(filename)
+print(content)
