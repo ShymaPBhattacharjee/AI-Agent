@@ -115,34 +115,6 @@ Instructions:
 
     return response.choices[0].message.content.strip()
 
-
-    prompt = """ 
-The user asked: {user_request}
-
-The tool returned: {tool_result}
-
-Respond directly to the user in a natural, conversational way.
-
-Use the tool result as the factual source.
-Transform raw tool output into a human-friendly answer.
-Do not simply copy raw values when a natural sentence would be better.
-Do not add information that is not needed to answer the request.
-Do not mention tools, internal processing, planning, or reasoning.
-Keep the response concise.
-"""
-    response = llm_client.chat.completions.create(
-            model=MODEL,
-            messages=[
-                {
-                    "role": "user",
-                    "content": prompt
-                }
-            ],
-            temperature=0,
-            max_completion_tokens=300
-        )
-    return response.choices[0].message.content
-
 # Step 3: Main Agent
 async def main():
 
