@@ -38,10 +38,13 @@ Description:
 
 ----------------------------
 """
-
+    # print("Planner Descriptions: "+ descriptions)
     return descriptions
 
 def planner(state, tools):
+
+    # print("Planner State: ", state)
+    # print("Planner Tools: ", tools)
 
     tool_descriptions = build_tool_descriptions(tools)
 

@@ -16,13 +16,13 @@ async def run_agent_loop(
     tools,
     client
 ):
-
+    # Step 1: Create initial state
     state = create_state(user_request)
+
 # While can_continue: "This is the heart of our agent.“
-
     while can_continue(state):
-#The planner decides what to do next.
 
+# The planner decides what to do next.
         action = planner(state, tools)
 
         print("Planner Selected:", action)
