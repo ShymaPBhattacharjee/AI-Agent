@@ -12,6 +12,11 @@ from mcp_client import (
 from planner import planner
 from executor import execute_action
 from loop import run_agent_loop
+from mcp_client import (
+    connect,
+    disconnect,
+    discover_tools
+)
 
 
 # Load environment variables first
@@ -100,6 +105,7 @@ async def main():
         )
 
         print("\nFinal Answer:")
+        print("---------------")
         print(state["final_answer"])
 
     finally:
