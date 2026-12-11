@@ -3,143 +3,202 @@ from state import (
     create_state,
     add_task,
     add_action,
+    complete_task,
+    fail_task,
     record_observation,
     add_result,
-    complete_task,
+    get_pending_tasks,
     next_step,
     can_continue,
     finish
 )
 
-from task_planner import decompose_task
-
-
-def parse_decision(decision):
-    task = None
-    tool = None
-
-    for line in decision.splitlines():
-        line = line.strip()
-
-        if line.upper().startswith("TASK:"):
-            task = line.split(":", 1)[1].strip()
-
-        elif line.upper().startswith("TOOL:"):
-            tool = line.split(":", 1)[1].strip()
-
-    return task, tool
-
 
 async def run_agent_loop(
+
     user_request,
+
     planner,
-    execute_action,
-    format_answer,
+
+    executor,
+
+    answer_generator,
+
     tools,
-    client
+
+    client,
+
+    initial_tasks=None
+
 ):
 
-    # Step 1: Create initial state
     state = create_state(user_request)
 
-    # Step 2: Decompose user request into tasks
-    planned_tasks = decompose_task(user_request)
+    # Initialize tasks
+    tasks = initial_tasks or [user_request]
 
-    print("\nTask Plan")
-    print("----------------")
+    for task in tasks:
 
-    if not planned_tasks:
-        raise ValueError(
-            "Task decomposition returned no tasks. "
-            "Check task_planner.py."
+        add_task(
+            state,
+            task
         )
 
-    # Step 3: Store tasks in state
-    for task in planned_tasks:
-        add_task(state, task)
+    print("\n" + "=" * 50)
 
-    for item in state["tasks"]:
-        print("-", item)
+    print("AGENT EXECUTION STARTED")
 
-    # Step 4: Start agent loop
+    print("=" * 50)
+
+    print("\nPlanned Tasks:")
+
+    for index, task in enumerate(tasks, start=1):
+
+        print(f"{index}. {task}")
+
+    # Agent execution loop
     while can_continue(state):
 
-        print(
-            f"\n--- Step {state['current_step'] + 1} ---"
-        )
+        pending_tasks = get_pending_tasks(state)
 
-        # Ask planner for next action
-        decision = planner(state, tools)
-
-        print("Planner Decision:", decision)
-
-        # Step 5: Check whether all tasks are completed
-        if decision.strip().upper() == "FINISH":
-
-            answer = format_answer(state)
-
-            finish(state, answer)
+        if not pending_tasks:
 
             break
 
-        # Step 6: Extract task and tool
-        task, tool = parse_decision(decision)
-
-        if not task or not tool:
-
-            add_result(
-                state,
-                "Invalid planner decision"
-            )
-
-            next_step(state)
-            continue
-
-        # Step 7: Store current task
-        state["current_task"] = task
-
-        # Step 8: Execute selected tool
-        observation = await execute_action(
-            tool,
-            state,
-            client
+        print(
+            f"\n[Agent] Step "
+            f"{state['current_step'] + 1}"
         )
 
-        observation = str(observation)
+        # 1. Ask planner for the next action
+        action = planner(
 
-        print("Observation:", observation)
+            state,
 
-        # Step 9: Update state
-        add_action(state, tool)
+            tools
+
+        )
+
+        if action.get("type") == "finish":
+
+            break
+
+        task = action["task"]
+
+        state["current_task"] = task
+
+        print(
+            f"[Planner] Task: {task}"
+        )
+
+        print(
+            f"[Planner] Action type: {action['type']}"
+        )
+
+        # 2. Record action
+        add_action(
+            state,
+            action
+        )
+
+        # 3. Execute action
+        result = await executor(
+
+            action,
+
+            state,
+
+            client
+
+        )
+
+        # 4. Record observation and result
+        observation = {
+
+            "task": task,
+
+            "success": result["success"],
+
+            "output": result.get("output"),
+
+            "error": result.get("error")
+
+        }
 
         record_observation(
+
             state,
-            tool,
+
+            action,
+
+            observation
+
+        )
+
+        add_result(
+            state,
             observation
         )
 
-        add_result(state, observation)
+        # 5. Update task status
+        if result["success"]:
 
-        # Step 10: Mark task complete or record failure
-        if not observation.lower().startswith("error"):
+            complete_task(
+                state,
+                task
+            )
 
-            complete_task(state, task)
+            print(
+                "[Agent] Task completed successfully."
+            )
 
         else:
 
-            add_result(
+            fail_task(
+
                 state,
-                "The previous action failed. "
-                "The planner must reconsider the task."
+
+                task,
+
+                result.get("error", "Unknown error")
+
             )
 
-        # Step 11: Move to next iteration
+            print(
+                "[Agent] Task failed."
+            )
+
+        # 6. Move to next step
         next_step(state)
 
-    # Step 12: Generate final answer if loop ends
-    if not state["finished"]:
+        print("-" * 50)
 
-        answer = format_answer(state)
-        finish(state, answer)
+    # Generate final answer
+    print("\n[Agent] Generating final answer...")
+
+    try:
+
+        answer = answer_generator(state)
+
+    except Exception as error:
+
+        print(
+            f"[Answer Error] {error}"
+        )
+
+        answer = (
+            "I could not generate the final response. "
+            "Please check the LLM connection and try again."
+        )
+
+    finish(
+
+        state,
+
+        answer
+
+    )
+
+    print("\n[Agent] Execution finished.")
 
     return state

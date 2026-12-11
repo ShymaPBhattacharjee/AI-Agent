@@ -1,101 +1,277 @@
 
-import os
-from dotenv import load_dotenv
-from openai import OpenAI
+import json
+
+from config import llm_client, LLM_MODEL
+
 from state import get_pending_tasks
-
-load_dotenv()
-
-LLM_BASE_URL = os.getenv("LLM_BASE_URL")
-LLM_API_KEY = os.getenv("LLM_API_KEY")
-MODEL = os.getenv("LLM_MODEL")
-
-llm_client = OpenAI(
-    base_url=LLM_BASE_URL,
-    api_key=LLM_API_KEY
-)
 
 
 def build_tool_descriptions(tools):
-    descriptions = ""
+
+    descriptions = []
 
     for tool in tools:
-        descriptions += f"""
-Tool: {tool.name}
-Description: {tool.description}
-----------------------------
-"""
 
-    return descriptions
+        schema = getattr(tool, "input_schema", {})
+
+        descriptions.append({
+
+            "name": tool.name,
+
+            "description": tool.description or "",
+
+            "input_schema": schema
+
+        })
+
+    return json.dumps(
+        descriptions,
+        indent=2,
+        default=str
+    )
+
+
+def parse_planner_response(content):
+
+    if not content:
+        raise ValueError("Planner returned an empty response.")
+
+    content = content.strip()
+
+    # Handle accidental Markdown code fences
+    if content.startswith("```"):
+
+        content = content.replace("```json", "", 1)
+
+        content = content.replace("```", "").strip()
+
+    # Extract JSON object if additional text exists
+    start = content.find("{")
+    end = content.rfind("}")
+
+    if start == -1 or end == -1:
+
+        raise ValueError(
+            "Planner did not return valid JSON."
+        )
+
+    return json.loads(content[start:end + 1])
 
 
 def planner(state, tools):
 
-    tool_descriptions = build_tool_descriptions(tools)
-
     pending_tasks = get_pending_tasks(state)
 
+    if not pending_tasks:
+
+        return {
+            "type": "finish"
+        }
+
+    tool_descriptions = build_tool_descriptions(tools)
+
     prompt = f"""
-You are an AI task planner.
+You are an intelligent AI task execution planner.
 
-Your job is to select the next pending task
-and the best tool to complete it.
+Your responsibility is to select the next pending task
+and determine how to execute it.
 
-User Request:
+USER REQUEST:
+
 {state["user_request"]}
 
-Pending Tasks:
-{pending_tasks}
+PENDING TASKS:
 
-Completed Actions:
-{state["actions"]}
+{json.dumps(pending_tasks, indent=2)}
 
-Observations:
-{state["observations"]}
+COMPLETED ACTIONS:
 
-Intermediate Results:
-{state["results"]}
+{json.dumps(state["actions"], indent=2, default=str)}
 
-Available Tools:
+PREVIOUS OBSERVATIONS:
+
+{json.dumps(state["observations"], indent=2, default=str)}
+
+INTERMEDIATE RESULTS:
+
+{json.dumps(state["results"], indent=2, default=str)}
+
+AVAILABLE MCP TOOLS:
+
 {tool_descriptions}
 
-Rules:
+EXECUTION RULES:
 
-1. Select only ONE pending task.
-2. Copy the task EXACTLY from the pending task list.
-3. Do not change the task wording.
-4. Do not select a completed task.
-5. Select the best available tool.
-6. Consider previous observations and results.
-7. If an action failed, reconsider the task.
-8. If no pending tasks remain, return ONLY:
-FINISH
+1. Select exactly ONE pending task.
 
-9. Otherwise, return exactly two lines:
+2. Copy its task wording exactly.
 
-TASK: <exact pending task>
-TOOL: <tool_name>
+3. Use type "tool" when an available MCP tool
+   can perform the task.
 
-10. Do not explain anything.
+4. Use type "llm" when the task requires:
+   general knowledge, explanations, calculations,
+   or an answer that does not require an MCP tool.
 
-Next Decision:
+5. Never invent an MCP tool.
+
+6. When selecting a tool, provide its exact name.
+
+7. Provide arguments matching the tool's input schema.
+
+8. Do not select completed or failed tasks.
+
+9. Consider previous observations and results.
+
+10. If an MCP tool failed previously, do not blindly
+    repeat the same failed action.
+
+11. If no pending tasks remain, return type "finish".
+
+OUTPUT FORMAT:
+
+Return ONLY valid JSON.
+
+For an MCP tool:
+
+{{
+    "type": "tool",
+    "task": "exact pending task",
+    "tool_name": "tool_name",
+    "arguments": {{}}
+}}
+
+For an LLM response:
+
+{{
+    "type": "llm",
+    "task": "exact pending task",
+    "tool_name": null,
+    "arguments": {{}}
+}}
+
+When finished:
+
+{{
+    "type": "finish"
+}}
 """
 
-    response = llm_client.chat.completions.create(
-        model=MODEL,
-        messages=[
-            {
-                "role": "system",
-                "content": "You are an AI task planner."
-            },
-            {
-                "role": "user",
-                "content": prompt
+    try:
+
+        response = llm_client.chat.completions.create(
+
+            model=LLM_MODEL,
+
+            messages=[
+
+                {
+                    "role": "system",
+                    "content": (
+                        "You are an intelligent AI execution planner. "
+                        "Return only valid JSON."
+                    )
+                },
+
+                {
+                    "role": "user",
+                    "content": prompt
+                }
+
+            ],
+
+            temperature=0,
+
+            max_completion_tokens=500
+
+        )
+
+        content = response.choices[0].message.content
+
+        decision = parse_planner_response(content)
+
+        action_type = decision.get("type")
+
+        if action_type == "finish":
+
+            return {
+                "type": "finish"
             }
-        ],
-        temperature=0,
-        max_completion_tokens=300
-    )
 
-    return response.choices[0].message.content.strip()
+        if action_type not in ("tool", "llm"):
 
+            raise ValueError(
+                f"Invalid planner action type: {action_type}"
+            )
+
+        task = decision.get("task")
+
+        # Validate selected task
+        if task not in pending_tasks:
+
+            task = pending_tasks[0]
+
+        decision["task"] = task
+
+        if action_type == "llm":
+
+            decision["tool_name"] = None
+
+            decision["arguments"] = {}
+
+            return decision
+
+        # Validate selected MCP tool
+        tool_names = [
+
+            tool.name
+
+            for tool in tools
+
+        ]
+
+        tool_name = decision.get("tool_name")
+
+        if tool_name not in tool_names:
+
+            # Graceful fallback to LLM
+            return {
+
+                "type": "llm",
+
+                "task": task,
+
+                "tool_name": None,
+
+                "arguments": {}
+
+            }
+
+        arguments = decision.get("arguments")
+
+        if not isinstance(arguments, dict):
+
+            arguments = {}
+
+        decision["arguments"] = arguments
+
+        return decision
+
+    except Exception as error:
+
+        print(
+            f"\n[Planner Error] {error}"
+        )
+
+        # Safe fallback: answer using the LLM
+        return {
+
+            "type": "llm",
+
+            "task": pending_tasks[0],
+
+            "tool_name": None,
+
+            "arguments": {}
+
+        }

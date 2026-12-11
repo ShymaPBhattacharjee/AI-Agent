@@ -1,68 +1,104 @@
 
-import os
-from dotenv import load_dotenv
-from openai import OpenAI
+import json
 
-load_dotenv()
-
-# Read configuration
-LLM_BASE_URL = os.getenv("LLM_BASE_URL")
-LLM_API_KEY = os.getenv("LLM_API_KEY")
-MODEL = os.getenv("LLM_MODEL")
-
-# Create one shared LLM client
-llm_client = OpenAI(
-    base_url=LLM_BASE_URL,
-    api_key=LLM_API_KEY
-)
+from config import llm_client, LLM_MODEL
 
 
 def format_answer(state):
 
     prompt = f"""
-The user asked:
+You are a helpful AI assistant.
+
+Your responsibility is to provide the final answer
+to the user's original request.
+
+USER REQUEST:
 
 {state["user_request"]}
 
-Tasks:
-{state["tasks"]}
+PLANNED TASKS:
 
-Actions:
-{state["actions"]}
+{json.dumps(state["tasks"], indent=2, default=str)}
 
-Observations:
-{state["observations"]}
+EXECUTED ACTIONS:
 
-Intermediate Results:
-{state["results"]}
+{json.dumps(state["actions"], indent=2, default=str)}
 
-Give the user a natural and concise answer.
+OBSERVATIONS:
 
-Do not mention:
-- planner
-- agent loop
-- MCP
-- internal state
-- tools
-- internal reasoning
+{json.dumps(state["observations"], indent=2, default=str)}
+
+INTERMEDIATE RESULTS:
+
+{json.dumps(state["results"], indent=2, default=str)}
+
+INSTRUCTIONS:
+
+1. Answer the original user request completely.
+
+2. Combine MCP tool outputs and LLM-generated
+   intermediate responses.
+
+3. Use your general knowledge to provide additional
+   explanations where necessary.
+
+4. Preserve the actual values returned by MCP tools.
+
+5. Never invent tool execution results.
+
+6. If a task failed, clearly mention that it could
+   not be completed.
+
+7. Do not expose internal implementation details.
+
+8. Do not mention:
+   - Planner
+   - Agent loop
+   - Internal state
+   - Internal reasoning
+   - MCP implementation
+   - Tool execution architecture
+
+9. Use a natural, concise and readable response.
+
+10. Do not repeat the same information unnecessarily.
+
+FINAL ANSWER:
 """
 
     response = llm_client.chat.completions.create(
-        model=MODEL,
+
+        model=LLM_MODEL,
+
         messages=[
-                {
-                    "role": "system",
-                    "content": "You are an AI task planner."
-                },
-                {
-                    "role": "user",
-                    "content": prompt
-                }
-            ],
+
+            {
+                "role": "system",
+                "content": (
+                    "You are a helpful AI assistant "
+                    "responsible for generating final answers."
+                )
+            },
+
+            {
+                "role": "user",
+                "content": prompt
+            }
+
+        ],
+
         temperature=0,
-        max_completion_tokens=300
+
+        max_completion_tokens=1000
+
+    )
+
+    content = response.choices[0].message.content
+
+    if not content:
+
+        raise ValueError(
+            "Final answer generation returned empty content."
         )
-    
 
-    return response.choices[0].message.content.strip()
-
+    return content.strip()
