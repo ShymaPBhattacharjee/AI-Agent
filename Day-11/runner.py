@@ -2,7 +2,12 @@
 import asyncio
 import os
 
+from pathlib import Path
 from dotenv import load_dotenv
+
+# ==========================================
+# Import Project Modules
+# ==========================================
 
 from mcp_client import (
     connect,
@@ -16,18 +21,30 @@ from loop import run_agent_loop
 
 from memory import create_database
 from answer import format_answer
+from openai import OpenAI
 
 
-# Load environment variables
+# ==========================================
+# Load Environment Variables
+# ==========================================
+
 load_dotenv()
 
-# Validate configuration
-if not os.getenv("LLM_API_KEY"):
-    raise ValueError("LLM_API_KEY is missing. Check your .env file.")
+# Read configuration
+LLM_BASE_URL = os.getenv("LLM_BASE_URL")
+LLM_API_KEY = os.getenv("LLM_API_KEY")
+MODEL = os.getenv("LLM_MODEL")
 
-if not os.getenv("LLM_MODEL"):
-    raise ValueError("LLM_MODEL is missing. Check your .env file.")
+# Create one shared LLM client
+llm_client = OpenAI(
+    base_url=LLM_BASE_URL,
+    api_key=LLM_API_KEY
+)
 
+
+# ==========================================
+# Main Application
+# ==========================================
 
 async def main():
 
@@ -38,6 +55,7 @@ async def main():
 
     try:
 
+        # Discover MCP tools
         tools = await discover_tools(client)
 
         print("\nAvailable Tools")
@@ -46,8 +64,14 @@ async def main():
         for tool in tools:
             print(tool.name)
 
-        user_request = input("\nUser: ")
+        # Get user input
+        user_request = input("\nUser: ").strip()
 
+        if not user_request:
+            print("Please enter a valid request.")
+            return
+
+        # Run AI Agent
         state = await run_agent_loop(
             user_request,
             planner,
@@ -57,13 +81,19 @@ async def main():
             client
         )
 
+        # Display final answer
         print("\nFinal Answer:")
         print("---------------")
         print(state["final_answer"])
 
     finally:
+
         await disconnect(client)
 
+
+# ==========================================
+# Entry Point
+# ==========================================
 
 if __name__ == "__main__":
     asyncio.run(main())
