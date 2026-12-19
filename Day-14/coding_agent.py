@@ -1,7 +1,6 @@
 from openai import OpenAI
 from dotenv import load_dotenv
 import os
-import asyncio
 
 # Load environment variables first
 load_dotenv()
@@ -55,8 +54,7 @@ Return:
                     "content": prompt
                 }
             ],
-            temperature=0,
-            max_completion_tokens=300
+            temperature=0
         )
     
 
