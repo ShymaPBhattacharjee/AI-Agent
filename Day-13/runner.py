@@ -14,7 +14,8 @@ from mcp_manager import (
 
 servers = [
     "time-mcp-server/server.py",
-    "weather-mcp-server/server.py"
+    # "weather-mcp-server/server.py"
+    "http://127.0.0.1:8000/mcp"
 ]
 
 # Load environment variables first
@@ -83,7 +84,7 @@ async def main():
     await create_tool_registry(servers)
     )
     
-    print("tool_registry:", tool_registry)
+    # print("tool_registry:", tool_registry)
 
     # Build the tool list from the registry
     tools =  [

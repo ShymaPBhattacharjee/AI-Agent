@@ -23,5 +23,9 @@ def get_weather(city: str):
 if __name__ == "__main__":
     print("Starting weather MCP Server")
     
-    mcp.run()
+    mcp.run(
+        transport = "http",
+        host = "127.0.0.1",
+        port = 8000
+    )
     
