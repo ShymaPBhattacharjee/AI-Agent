@@ -19,19 +19,15 @@ async def create_tool_registry(servers):
     try:
         for server in servers:
 
-            # Connect to MCP server
             client = await connect(server)
-
             clients.append(client)
 
-            # Discover tools
             tools = await discover_tools(client)
 
             print(
                 f"Discovered {len(tools)} tools from {server}"
             )
 
-            # Register every discovered tool
             for tool in tools:
 
                 tool_name = tool.name
@@ -42,6 +38,7 @@ async def create_tool_registry(servers):
                     )
 
                 tool_registry[tool_name] = {
+                    "tool": tool,
                     "client": client,
                     "server": server
                 }
@@ -76,7 +73,7 @@ async def run_tool(tool_registry, tool_name, arguments=None):
     result = await execute_tool(
         client,
         tool_name,
-        arguments
+        arguments or {}
     )
 
     return result
