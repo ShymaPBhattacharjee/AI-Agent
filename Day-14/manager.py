@@ -8,6 +8,8 @@ from reviewer_agent import review
 
 from state import create_state
 
+MAX_REVISIONS = 3
+
 # Load environment variables first
 load_dotenv()
 
@@ -54,6 +56,12 @@ Review:
 Execution History:
 {state["history"]}
 
+Revision Counts:
+{state["revision_count"]}
+
+Maximum Revisions:
+{MAX_REVISIONS}
+
 AVAILABLE ACTIONS:
 
 research
@@ -76,6 +84,8 @@ Follow these rules EXACTLY and in this order:
 5. If the previous review requested revision and new code has been generated, choose review again.
 
 6. If the latest review status is "approved", choose fiish.
+
+7. If the maximum revision count has been reached, choose finish.
 
 IMPORTANT:
 - Never select research when Research is already available.
@@ -139,9 +149,15 @@ def run_manager(task):
             )
         
         elif worker == "coding":
+            if ( state["review"] and state["revision_count"] >= MAX_REVISIONS ):
+                print("Maximum revisions reached.")
+                break
             feedback = ""
             if state["review"]:
                 feedback = state["review"].get("feedback", "")
+                
+            state["revision_count"] += 1
+            
             state["code"] = write_code(
                 state["task"],
                 state["research"],
