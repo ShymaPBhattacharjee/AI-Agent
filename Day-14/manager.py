@@ -65,17 +65,17 @@ DECISION RULES:
 
 Follow these rules EXACTLY and in this order:
 
-1. If Research is empty:
-   return research
+1. Choose Research if research  needed and has not been completed
 
-2. Otherwise, if Code is empty:
-   return coding
+2. Choose oding if research is completed and code is not available
 
-3. Otherwise, if Review is empty:
-   return review
+3. If review.status is "needed_revision",choose coding so that the code can be revised
 
-4. Otherwise:
-   return finish
+4. If code exists and there is no review, choose review.
+
+5. If the previous review requested revision and new code has been generated, choose review again.
+
+6. If the latest review status is "approved", choose fiish.
 
 IMPORTANT:
 - Never select research when Research is already available.
@@ -139,9 +139,13 @@ def run_manager(task):
             )
         
         elif worker == "coding":
+            feedback = ""
+            if state["review"]:
+                feedback = state["review"].get("feedback", "")
             state["code"] = write_code(
                 state["task"],
-                state["research"]
+                state["research"],
+                feedback
             )
         
             state["history"].append(

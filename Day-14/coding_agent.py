@@ -25,7 +25,8 @@ llm_client = OpenAI(
 
 def write_code(
     task,
-    research
+    research,
+    feedback = ""
 ):
 
     prompt = f"""
@@ -39,6 +40,11 @@ Task:
 
 Research:
 {research}
+
+Previous Reviewer Feedback:
+{feedback}
+
+If reviewer feedback is provided, correct the identified problems
 
 Return:
 
